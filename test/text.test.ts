@@ -275,7 +275,10 @@ test("buildSummaryPrompt contains the rules and the reply, and trims huge replie
   assert.match(prompt, /<reply>\nThe reply body.\n<\/reply>/)
   const huge = buildSummaryPrompt("a".repeat(5_000) + "b".repeat(20_000))
   assert.match(huge, /middle omitted/)
-  assert.ok(huge.length < 13_500)
+  assert.ok(huge.includes(`<reply>\n${"a".repeat(1_500)}\n`))
+  assert.ok(huge.includes(`\n${"b".repeat(2_500)}\n</reply>`))
+  assert.ok(!huge.includes("a".repeat(1_501)) && !huge.includes("b".repeat(2_501)))
+  assert.ok(huge.length < 5_500)
 })
 
 test("cleanSpoken strips markdown, quotes and paths from model output", () => {

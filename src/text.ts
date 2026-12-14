@@ -39,8 +39,10 @@ export const TURBO_TAGS = [
 export const SPOKEN_TAGS: readonly string[] = ["[chuckle]", "[laugh]", "[sigh]", "[gasp]", "[groan]", "[clear throat]"]
 
 export const SHORT_REPLY_LIMIT = 220
-const SUMMARY_INPUT_HEAD = 4_000
-const SUMMARY_INPUT_TAIL = 8_000
+// Long replies send only their start and end to the summary model (4,000 characters in all),
+// weighted toward the end, where the outcome usually is.
+const SUMMARY_INPUT_HEAD = 1_500
+const SUMMARY_INPUT_TAIL = 2_500
 const SPOKEN_MAX = 600
 
 const FENCE = /^\s*(```|~~~)/
