@@ -26,6 +26,7 @@ import { createServerManager, readToken, serverStatus, tokenPath, type FetchFn, 
 import { createSettingsStore, listTurboVoices, settingsPath, settingsView, type VoiceSettings } from "./settings.ts"
 import { createSpeaker, type ChildLike, type SpawnFn } from "./speaker.ts"
 import { failureLine, formLine, permissionLine, SPOKEN_TAGS } from "./text.ts"
+import { Activity, createTopics, withTopic } from "./topic.ts"
 
 /** Where older versions kept the on/off state; only read while the settings file has none. */
 const STATE_KEY = "state"
@@ -277,7 +278,8 @@ async function start(ctx: Ctx): Promise<() => Promise<void>> {
       // Without a configured model, OpenCode uses the user's default one.
       const input = config.model ? { model: config.model, prompt } : { prompt }
       const result = await ctx.experimental.generate.text(input, { signal })
-      log(`summary from ${model} in ${Date.now() - started} ms (${result.text.length} chars)`)
+      // OpenCode does not report token usage for these calls; prompt and reply sizes allow an estimate.
+      log(`summary from ${model} in ${Date.now() - started} ms (${result.text.length} chars, prompt ${prompt.length} chars)`)
       return result.text
     } catch (error) {
       log(`summary from ${model} failed after ${Date.now() - started} ms: ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`)
@@ -299,14 +301,31 @@ async function start(ctx: Ctx): Promise<() => Promise<void>> {
       log,
     })
 
+  // Which thread is talking: with more than one thread active, each line starts with a short topic.
+  const activity = new Activity()
+  const topics = createTopics({
+    title: async (sessionID) => (await ctx.session.get({ sessionID })).title,
+    messages: async (sessionID) => (await ctx.session.context({ sessionID })) as readonly unknown[],
+    generate: async (prompt, signal) => {
+      const input = config.model ? { model: config.model, prompt } : { prompt }
+      return (await ctx.experimental.generate.text(input, { signal })).text
+    },
+    log,
+  })
+  /** The line, led by the thread's topic when another thread has been active recently. */
+  const labelled = async (sessionID: string, line: string, at: number): Promise<string> =>
+    activity.othersActive(sessionID, at) ? withTopic(await topics.get(sessionID), line) : line
+
   const speakReply = async (sessionID: string, since: number, s: VoiceSettings) => {
     const messages = (await ctx.session.context({ sessionID })) as readonly MessageLike[]
     const final = finalAssistantText(messages)
     if (!final) return
     // succeeded may fire more than once for the same reply; speak each assistant message once.
     if (final.messageID && !(await coord.claim(`message-${final.messageID}`))) return
-    const text = await compose(final.text, s)
-    if (text) narrator.enqueue({ key: sessionID, text, since })
+    // The topic is generated alongside the summary, so naming the thread adds no wait.
+    const busy = activity.othersActive(sessionID, since)
+    const [text, topic] = await Promise.all([compose(final.text, s), busy ? topics.get(sessionID) : undefined])
+    if (text) narrator.enqueue({ key: sessionID, text: withTopic(topic, text), since })
   }
 
   try {
@@ -374,9 +393,28 @@ async function start(ctx: Ctx): Promise<() => Promise<void>> {
     ? E
     : never
 
+  /** The session an event belongs to, for the activity record. */
+  const sessionOf = (event: VoiceEvent): string | undefined => {
+    switch (event.type) {
+      case "session.inbox.enqueued":
+        return event.data.item.type === "user" ? event.data.sessionID : undefined
+      case "session.execution.succeeded":
+      case "session.execution.failed":
+      case "permission.asked":
+        return event.data.sessionID
+      case "form.created":
+        return event.data.form.sessionID
+      default:
+        return undefined
+    }
+  }
+
   const handle = async (event: VoiceEvent) => {
     const received = Date.now()
     if (typeof event.created === "number" && event.created > 1e12 && received - event.created > MAX_EVENT_AGE_MS) return
+    // Every instance records activity, before the claim, so each one knows how many threads are in play.
+    const active = sessionOf(event)
+    if (active && (await isTopLevel(active))) activity.note(active, received)
     // Exactly one instance, in any process, handles each event.
     if (!(await coord.claim(`${event.type}-${event.id}`))) return
     switch (event.type) {
@@ -396,13 +434,15 @@ async function start(ctx: Ctx): Promise<() => Promise<void>> {
       case "session.execution.failed": {
         const s = await current()
         if (!s.enabled || !s.speakFailures || !(await isTopLevel(event.data.sessionID))) return
-        narrator.enqueue({ key: event.data.sessionID, text: failureLine(event.data.error, s.personality), since: received })
+        const text = await labelled(event.data.sessionID, failureLine(event.data.error, s.personality), received)
+        narrator.enqueue({ key: event.data.sessionID, text, since: received })
         return
       }
       case "permission.asked": {
         const s = await current()
         if (!s.enabled || !s.speakPermissions || !(await isTopLevel(event.data.sessionID))) return
-        narrator.enqueue({ key: event.data.sessionID, text: permissionLine(event.data.action, s.personality), since: received })
+        const text = await labelled(event.data.sessionID, permissionLine(event.data.action, s.personality), received)
+        narrator.enqueue({ key: event.data.sessionID, text, since: received })
         return
       }
       case "form.created": {
@@ -421,7 +461,7 @@ async function start(ctx: Ctx): Promise<() => Promise<void>> {
         if (formOpened.size >= FORM_TRACK_LIMIT) formOpened.clear()
         formOpened.set(form.id, received)
         if (!spoken) return
-        narrator.enqueue({ key: sessionID, text: formLine(form.title, s.personality), since: received })
+        narrator.enqueue({ key: sessionID, text: await labelled(sessionID, formLine(form.title, s.personality), received), since: received })
         return
       }
       case "form.replied":

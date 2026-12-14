@@ -23,6 +23,9 @@ and you can work with OpenCode by voice in both directions.
 - When a run fails, it says so and adds a short reason when one is available.
 - When a permission prompt or a question is waiting, it says so.
 - Subagent sessions are never spoken.
+- When more than one session has been active in the last 10 minutes, each line starts with a short topic for its
+  session ("Parser fix thread: ..."). The summary model writes the topic once per session from the session title and
+  the first prompt, so it still works when titles are never renamed; if that call fails, the title is used.
 - Playback stops when you send a new prompt, and, if you use Hex, the moment you start dictating. Only this plugin's
   own speech is stopped; system audio is never touched.
 - Only one line plays at a time. A newer line for a session replaces an older one that has not played yet.
