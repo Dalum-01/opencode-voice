@@ -356,7 +356,19 @@ async function start(ctx: Ctx): Promise<() => Promise<void>> {
     "session.execution.failed",
     "permission.asked",
     "form.created",
+    "form.replied",
+    "form.cancelled",
   ] as const
+
+  // When each announced form opened, so its reply or cancellation can log how long it stayed open.
+  // A form answered within a second or two was filled in by software, not the user.
+  const formOpened = new Map<string, number>()
+  const FORM_TRACK_LIMIT = 200
+  const formClosed = (kind: string, id: string, sessionID: string, received: number) => {
+    const opened = formOpened.get(id)
+    formOpened.delete(id)
+    log(`form ${id} ${kind} in session ${sessionID}${opened === undefined ? "" : ` after ${received - opened} ms`}`)
+  }
 
   type VoiceEvent = Awaited<ReturnType<typeof ctx.event.subscribe<(typeof subscribedTypes)[number]>>> extends AsyncIterable<infer E>
     ? E
@@ -394,12 +406,30 @@ async function start(ctx: Ctx): Promise<() => Promise<void>> {
         return
       }
       case "form.created": {
-        const sessionID = event.data.form.sessionID
+        const form = event.data.form
+        const sessionID = form.sessionID
         const s = await current()
-        if (!s.enabled || !s.speakQuestions || !(await isTopLevel(sessionID))) return
-        narrator.enqueue({ key: sessionID, text: formLine(event.data.form.title, s.personality), since: received })
+        const top = await isTopLevel(sessionID)
+        const spoken = s.enabled && s.speakQuestions && top
+        // Shape only (field keys and types, metadata keys), never the question or answer text.
+        const fields = form.fields.map((f) => `${f.key}:${f.type}`).join(",")
+        const meta = Object.keys(form.metadata ?? {}).join(",") || "none"
+        log(
+          `form ${form.id} created in ${top ? "top-level" : "child"} session ${sessionID}: ` +
+            `title ${form.title.length} chars, fields [${fields}], metadata [${meta}], ${spoken ? "spoken" : "not spoken"}`,
+        )
+        if (formOpened.size >= FORM_TRACK_LIMIT) formOpened.clear()
+        formOpened.set(form.id, received)
+        if (!spoken) return
+        narrator.enqueue({ key: sessionID, text: formLine(form.title, s.personality), since: received })
         return
       }
+      case "form.replied":
+        formClosed("answered", event.data.id, event.data.sessionID, received)
+        return
+      case "form.cancelled":
+        formClosed("cancelled", event.data.id, event.data.sessionID, received)
+        return
     }
   }
 
