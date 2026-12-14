@@ -1,0 +1,7 @@
+node_modules/
+dist/
+server/.venv/
+server/out/
+server/__pycache__/
+server/voices/*.wav
+.ruff_cache/
