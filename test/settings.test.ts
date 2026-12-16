@@ -91,6 +91,26 @@ test("flirty is a runtime setting: shown, patched, validated and persisted", asy
   assert.equal((await createSettingsStore({ path, base }).read()).flirty, true)
 })
 
+test("replyFolders is a runtime setting: shown, patched, validated and persisted", async () => {
+  assert.ok((RUNTIME_KEYS as readonly string[]).includes("replyFolders"))
+  const base = parseOptions({})
+  assert.deepEqual(settingsView(resolveSettings({}, base)).replyFolders, [])
+  assert.deepEqual(resolveSettings({ replyFolders: ["C:\\work\\app"] }, base).replyFolders, ["C:\\work\\app"])
+  const pinned = parseOptions({ replyFolders: ["C:\\work\\app"] })
+  assert.deepEqual(resolveSettings({ replyFolders: "x" }, pinned).replyFolders, ["C:\\work\\app"]) // invalid: the plugin option
+  assert.deepEqual(applyPatch({}, { replyFolders: ["C:\\work\\app"] }, base, 1).replyFolders, ["C:\\work\\app"])
+  assert.equal(applyPatch({}, { replyFolders: [] }, base, 1).replyFolders, undefined) // same as in effect: not pinned
+  assert.equal(applyPatch({}, { replyFolders: ["C:\\work\\app"] }, pinned, 1).replyFolders, undefined) // equal list, new array
+  assert.equal(applyPatch({}, { replyFolders: [3] }, base, 1).replyFolders, undefined)
+
+  const dir = await tempDir()
+  const path = join(dir, "opencode-voice", "settings.json")
+  const store = createSettingsStore({ path, base })
+  assert.deepEqual((await store.update({ replyFolders: ["C:\\work\\app"] })).replyFolders, ["C:\\work\\app"])
+  assert.deepEqual((JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>).replyFolders, ["C:\\work\\app"])
+  assert.deepEqual((await createSettingsStore({ path, base }).read()).replyFolders, ["C:\\work\\app"])
+})
+
 test("a change written by one instance is seen by another before its next line", async () => {
   const dir = await tempDir()
   const path = join(dir, "opencode-voice", "settings.json")

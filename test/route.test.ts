@@ -4,6 +4,7 @@
 
 import { strict as assert } from "node:assert"
 import { test } from "node:test"
+import { folderAllowed } from "../src/folders.ts"
 import { createRouter, type RouteEvent } from "../src/route.ts"
 import type { VoiceSettings } from "../src/settings.ts"
 import { createTopics } from "../src/topic.ts"
@@ -14,6 +15,8 @@ interface FakeSession {
   readonly title?: string
   readonly parentID?: string
   readonly prompt?: string
+  /** The session's working folder. */
+  readonly folder?: string
   /** The reply the session ends its turn with. */
   readonly reply?: string
 }
@@ -24,7 +27,7 @@ const PARSER: FakeSession = { title: "Fix the date parser", prompt: "The date pa
 // A thread still on its placeholder title: its name comes from the topic model.
 const INVOICES: FakeSession = { title: "New session", prompt: "Add CSV export to invoices", reply: "The export is ready." }
 
-function world(sessions: Record<string, FakeSession>, options: { topicModelFails?: boolean } = {}) {
+function world(sessions: Record<string, FakeSession>, options: { topicModelFails?: boolean; replyFolders?: string[] } = {}) {
   let time = 1_800_000_000_000
   let nextID = 0
   const lines: string[] = []
@@ -39,7 +42,8 @@ function world(sessions: Record<string, FakeSession>, options: { topicModelFails
     speakPermissions: true,
     speakQuestions: true,
     personality: "plain",
-  } as VoiceSettings
+    replyFolders: options.replyFolders ?? [],
+  } as Partial<VoiceSettings> as VoiceSettings
 
   const find = (sessionID: string): FakeSession => {
     const session = sessions[sessionID]
@@ -74,6 +78,11 @@ function world(sessions: Record<string, FakeSession>, options: { topicModelFails
       return true
     },
     settings: async () => settings,
+    // The real folder comparison; a session with no known folder is spoken, as in the plugin.
+    replyAllowed: async (sessionID, folders) => {
+      const folder = find(sessionID).folder
+      return folders.length === 0 || folder === undefined || folderAllowed(folder, folders)
+    },
     messages: async (sessionID) => messages(sessionID) as never,
     compose: async (reply) => reply,
     topic: (sessionID) => topics.get(sessionID),
@@ -258,6 +267,37 @@ test("a background item added to a session neither stops speech nor counts as ac
   const w = world({ parser: PARSER, invoices: INVOICES })
   await w.send({ type: "session.inbox.enqueued", data: { sessionID: "invoices", item: { type: "synthetic" } } })
   assert.deepEqual(w.stops, [])
+  await w.finish("parser")
+  assert.deepEqual(w.lines, ["All 42 tests pass."])
+})
+
+// Reply folders
+
+test("reply folders: a reply from another folder is not spoken, but its failures, permissions and questions are", async () => {
+  const w = world(
+    { parser: { ...PARSER, folder: "C:\\work\\parser" }, invoices: { ...INVOICES, folder: "C:\\other\\invoices" } },
+    { replyFolders: ["C:\\work\\parser"] },
+  )
+  await w.finish("invoices")
+  assert.deepEqual(w.lines, [])
+  await w.fail("invoices")
+  await w.askPermission("invoices")
+  await w.ask("invoices", "Which branch")
+  assert.deepEqual(w.lines, ["The run failed.", "Permission needed to edit files.", "There's a question waiting for you: Which branch."])
+})
+
+test("reply folders: a session whose replies are filtered out still counts as a second session", async () => {
+  const w = world(
+    { parser: { ...PARSER, folder: "C:\\work\\parser" }, invoices: { ...INVOICES, folder: "C:\\other\\invoices" } },
+    { replyFolders: ["C:\\work\\parser"] },
+  )
+  await w.finish("invoices")
+  await w.finish("parser")
+  assert.deepEqual(w.lines, ["Fix the date parser thread: All 42 tests pass."])
+})
+
+test("reply folders: with no folders set, every session's replies are spoken", async () => {
+  const w = world({ parser: { ...PARSER, folder: "C:\\work\\parser" } })
   await w.finish("parser")
   assert.deepEqual(w.lines, ["All 42 tests pass."])
 })

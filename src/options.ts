@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url"
 
 import { BUILT_IN_VOICE, ENGINES, INTENSITIES, PERSONALITIES, SUMMARY_LENGTHS } from "./choices.ts"
 import type { Engine, Intensity, Personality, SummaryLength } from "./choices.ts"
+import { parseFolderList } from "./folders.ts"
 
 export { BUILT_IN_VOICE, ENGINES, IDLE_MINUTE_CHOICES, INTENSITIES, PERSONALITIES, SUMMARY_LENGTHS } from "./choices.ts"
 export type { Engine, Intensity, Personality, SummaryLength } from "./choices.ts"
@@ -46,6 +47,11 @@ export interface VoiceOptions {
   readonly speakPermissions: boolean
   readonly speakFailures: boolean
   readonly speakQuestions: boolean
+  /**
+   * Finished replies are only spoken from sessions whose folder is exactly one of these.
+   * Empty: every top-level session. Failures, permission prompts and questions ignore it.
+   */
+  readonly replyFolders: readonly string[]
 }
 
 // Letters, digits, spaces, "_" and "-" only: no dots or separators, so a name can never leave the voices folder.
@@ -118,6 +124,7 @@ export const DEFAULT_OPTIONS: VoiceOptions = {
   speakPermissions: true,
   speakFailures: true,
   speakQuestions: true,
+  replyFolders: [],
 }
 
 function nonEmptyString(value: unknown, fallback: string): string {
@@ -185,6 +192,7 @@ export function parseOptions(raw: Readonly<Record<string, unknown>> | undefined,
     speakPermissions: bool(o.speakPermissions, base.speakPermissions),
     speakFailures: bool(o.speakFailures, base.speakFailures),
     speakQuestions: bool(o.speakQuestions, base.speakQuestions),
+    replyFolders: parseFolderList(o.replyFolders) ?? base.replyFolders,
   }
 }
 

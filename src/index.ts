@@ -8,6 +8,7 @@ import { cleanupWavs, createChatterboxSpeaker, createEngineSpeaker } from "./cha
 import { spokenReply } from "./compose.ts"
 import { createCoordinator } from "./coord.ts"
 import type { MessageLike } from "./extract.ts"
+import { folderAllowed } from "./folders.ts"
 import { createHexProbe, type RunFn } from "./hex.ts"
 import { Narrator, type SpeechHandle } from "./narrator.ts"
 import {
@@ -248,6 +249,49 @@ async function start(ctx: Ctx): Promise<() => Promise<void>> {
     }
   }
 
+  // replyFolders: each session's working folder (Session.Info location.directory), read once.
+  // A folder that can't be read is retried next time; until then replies are spoken (fail open).
+  const FOLDER_CACHE_LIMIT = 500
+  const sessionFolders = new Map<string, Promise<string | undefined>>()
+  const folderOf = (sessionID: string): Promise<string | undefined> => {
+    let folder = sessionFolders.get(sessionID)
+    if (!folder) {
+      if (sessionFolders.size >= FOLDER_CACHE_LIMIT) sessionFolders.clear()
+      folder = ctx.session.get({ sessionID }).then(
+        (session) => {
+          const dir: unknown = session.location?.directory
+          return typeof dir === "string" && dir.trim() ? dir : undefined
+        },
+        () => undefined,
+      )
+      const pending = folder
+      sessionFolders.set(sessionID, pending)
+      void pending.then((dir) => {
+        if (dir === undefined && sessionFolders.get(sessionID) === pending) sessionFolders.delete(sessionID)
+      })
+    }
+    return folder
+  }
+  const folderNoted = new Set<string>()
+  const noteOnce = (key: string, message: string) => {
+    if (folderNoted.has(key)) return
+    if (folderNoted.size >= FOLDER_CACHE_LIMIT) folderNoted.clear()
+    folderNoted.add(key)
+    log(message)
+  }
+  /** Whether this session's finished reply may be spoken under replyFolders. */
+  const replyAllowed = async (sessionID: string, folders: readonly string[]): Promise<boolean> => {
+    if (folders.length === 0) return true
+    const dir = await folderOf(sessionID)
+    if (dir === undefined) {
+      noteOnce(`unknown:${sessionID}`, `reply spoken: session ${sessionID} folder unknown, replyFolders not applied`)
+      return true
+    }
+    if (folderAllowed(dir, folders)) return true
+    noteOnce(`filtered:${sessionID}`, `reply not spoken: session ${sessionID} folder not in replyFolders`)
+    return false
+  }
+
   await ctx.command.transform((editor) => {
     editor.add({
       name: "voice",
@@ -317,6 +361,7 @@ async function start(ctx: Ctx): Promise<() => Promise<void>> {
     isTopLevel,
     claim: (key) => coord.claim(key),
     settings: current,
+    replyAllowed,
     messages: async (sessionID) => (await ctx.session.context({ sessionID })) as readonly MessageLike[],
     compose: (reply, s) => compose(reply, s),
     topic: (sessionID) => topics.get(sessionID),

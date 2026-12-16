@@ -21,3 +21,6 @@ export type SummaryLength = (typeof SUMMARY_LENGTHS)[number]
 export const IDLE_MINUTE_CHOICES = [5, 15, 30, 60, 120] as const
 
 export const BUILT_IN_VOICE = "built-in"
+
+/** The most folders `replyFolders` keeps; any beyond this are dropped. */
+export const REPLY_FOLDERS_MAX = 50

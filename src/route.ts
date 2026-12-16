@@ -50,6 +50,8 @@ export interface RouteDeps {
   /** True for exactly one caller per key, across every plugin instance. */
   readonly claim: (key: string) => Promise<boolean>
   readonly settings: () => Promise<VoiceSettings>
+  /** Whether this session's finished reply may be spoken under replyFolders. */
+  readonly replyAllowed: (sessionID: string, folders: readonly string[]) => Promise<boolean>
   readonly messages: (sessionID: string) => Promise<readonly MessageLike[]>
   /** Spoken text for a reply: read as it is when short, summarised when long. */
   readonly compose: (reply: string, settings: VoiceSettings) => Promise<string | undefined>
@@ -126,6 +128,8 @@ export function createRouter(deps: RouteDeps) {
       case "session.execution.succeeded": {
         const s = await deps.settings()
         if (!s.enabled || !s.speakReplies || !(await deps.isTopLevel(event.data.sessionID))) return
+        // Only replies are limited to replyFolders; failures, permissions and questions always speak.
+        if (!(await deps.replyAllowed(event.data.sessionID, s.replyFolders))) return
         await speakReply(event.data.sessionID, received, s)
         return
       }

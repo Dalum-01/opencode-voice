@@ -23,6 +23,11 @@ and you can work with OpenCode by voice in both directions.
 - When a run fails, it says so and adds a short reason when one is available.
 - When a permission prompt or a question is waiting, it says so.
 - Subagent sessions are never spoken.
+- With `replyFolders` set, finished replies are only spoken from sessions whose working folder is exactly one of the
+  listed folders, so threads in other projects stay quiet. A subfolder of a listed folder counts as a different
+  project. On Windows, letter case, `/` or `\` and a trailing separator do not matter. The Voice page does not edit
+  this list; set it in the plugin `options`. Failures, permission prompts and questions
+  are still spoken from every session, so nothing waits on you in silence.
 - When more than one session has been active in the last 10 minutes, each line starts with a short topic for its
   session ("Parser fix thread: ..."). The summary model writes the topic once per session from the session title and
   the first prompt, so it still works when titles are never renamed; if that call fails, the title is used.
@@ -110,6 +115,7 @@ To turn roast on:
 | `flirty` | `false` | Playful and roast only: `true` adds cheeky, flirty banter. |
 | `summaryLength` | `"short"` | `"sentence"` (about 20 words), `"short"` (up to about 60) or `"longer"` (about 100). |
 | `speakReplies`, `speakPermissions`, `speakFailures`, `speakQuestions` | `true` | Which kinds of line are spoken. |
+| `replyFolders` | `[]` | Speak finished replies only from sessions whose working folder is one of these, for example `["C:\\code\\my-app"]`. Empty speaks every session. See below. |
 | `model` | your default OpenCode model | Model that writes the summaries. Set a small, cheap one if your default is expensive: `"provider/model"`, `"provider/model#variant"` or `{ "providerID": "...", "id": "..." }`. |
 | `engine` | `"windows"` | `"windows"` (built-in voice) or `"chatterbox"` (the GPU voice; see below). |
 | `voice` | system default | Name of an installed Windows voice, for example `"Microsoft Hazel Desktop"`. The system default is used if it is missing. |

@@ -151,6 +151,19 @@ test("flirty is off by default, takes booleans only and falls back to the base o
   assert.equal(parseOptions({ flirty: false }, base).flirty, false)
 })
 
+test("replyFolders is empty by default and falls back to the base when invalid", () => {
+  assert.deepEqual(parseOptions({}).replyFolders, [])
+  assert.deepEqual(DEFAULT_OPTIONS.replyFolders, [])
+  assert.deepEqual(parseOptions({ replyFolders: [" C:\\work\\app "] }).replyFolders, ["C:\\work\\app"])
+  for (const junk of ["C:\\work\\app", 1, null, {}, [""], ["ok", 2]]) {
+    assert.deepEqual(parseOptions({ replyFolders: junk }).replyFolders, [], JSON.stringify(junk))
+  }
+  const base = parseOptions({ replyFolders: ["C:\\work\\app"] })
+  assert.deepEqual(parseOptions({ replyFolders: "nope" }, base).replyFolders, ["C:\\work\\app"])
+  assert.deepEqual(parseOptions({}, base).replyFolders, ["C:\\work\\app"])
+  assert.deepEqual(parseOptions({ replyFolders: [] }, base).replyFolders, [])
+})
+
 test("parseOptions falls back to the base for anything missing or invalid", () => {
   const base = parseOptions({ personality: "plain", volume: 70, turboVoice: "narrator", speakFailures: false })
   const o = parseOptions({ volume: "loud", turboVoice: "../x", intensity: "mild" }, base)
