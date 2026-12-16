@@ -7,7 +7,7 @@ import { dirname, join } from "node:path"
 import { cleanupWavs, createChatterboxSpeaker, createEngineSpeaker } from "./chatterbox.ts"
 import { spokenReply } from "./compose.ts"
 import { createCoordinator } from "./coord.ts"
-import { finalAssistantText, type MessageLike } from "./extract.ts"
+import type { MessageLike } from "./extract.ts"
 import { createHexProbe, type RunFn } from "./hex.ts"
 import { Narrator, type SpeechHandle } from "./narrator.ts"
 import {
@@ -25,8 +25,9 @@ import { VoiceRpc, type TestResult, type VoiceSnapshot, type VoiceStatus } from 
 import { createServerManager, readToken, serverStatus, tokenPath, type FetchFn, type ServerManager, type StartFn } from "./server.ts"
 import { createSettingsStore, listTurboVoices, settingsPath, settingsView, type VoiceSettings } from "./settings.ts"
 import { createSpeaker, type ChildLike, type SpawnFn } from "./speaker.ts"
-import { failureLine, formLine, permissionLine, SPOKEN_TAGS } from "./text.ts"
-import { Activity, createTopics, withTopic } from "./topic.ts"
+import { createRouter } from "./route.ts"
+import { SPOKEN_TAGS } from "./text.ts"
+import { createTopics } from "./topic.ts"
 
 /** Where older versions kept the on/off state; only read while the settings file has none. */
 const STATE_KEY = "state"
@@ -36,8 +37,6 @@ const SAMPLE_REPLY =
   "the same one you asked me to look at three times this week. Do you want me to commit it?"
 const CLAIM_MAX_AGE_MS = 60 * 60 * 1000
 const CLAIM_CLEANUP_EVERY_MS = 10 * 60 * 1000
-/** Events older than this when received (for example replayed after a reconnect) are not spoken. */
-const MAX_EVENT_AGE_MS = 2 * 60 * 1000
 const RESUBSCRIBE_DELAY_MS = 5_000
 
 // Plugin console output does not reach the OpenCode server log, so diagnostics also go to
@@ -302,7 +301,6 @@ async function start(ctx: Ctx): Promise<() => Promise<void>> {
     })
 
   // Which thread is talking: with more than one thread active, each line starts with a short topic.
-  const activity = new Activity()
   const topics = createTopics({
     title: async (sessionID) => (await ctx.session.get({ sessionID })).title,
     messages: async (sessionID) => (await ctx.session.context({ sessionID })) as readonly unknown[],
@@ -312,21 +310,19 @@ async function start(ctx: Ctx): Promise<() => Promise<void>> {
     },
     log,
   })
-  /** The line, led by the thread's topic when another thread has been active recently. */
-  const labelled = async (sessionID: string, line: string, at: number): Promise<string> =>
-    activity.othersActive(sessionID, at) ? withTopic(await topics.get(sessionID), line) : line
 
-  const speakReply = async (sessionID: string, since: number, s: VoiceSettings) => {
-    const messages = (await ctx.session.context({ sessionID })) as readonly MessageLike[]
-    const final = finalAssistantText(messages)
-    if (!final) return
-    // succeeded may fire more than once for the same reply; speak each assistant message once.
-    if (final.messageID && !(await coord.claim(`message-${final.messageID}`))) return
-    // The topic is generated alongside the summary, so naming the thread adds no wait.
-    const busy = activity.othersActive(sessionID, since)
-    const [text, topic] = await Promise.all([compose(final.text, s), busy ? topics.get(sessionID) : undefined])
-    if (text) narrator.enqueue({ key: sessionID, text: withTopic(topic, text), since })
-  }
+  // Decides what each event leads to; see route.ts.
+  const router = createRouter({
+    isTopLevel,
+    claim: (key) => coord.claim(key),
+    settings: current,
+    messages: async (sessionID) => (await ctx.session.context({ sessionID })) as readonly MessageLike[],
+    compose: (reply, s) => compose(reply, s),
+    topic: (sessionID) => topics.get(sessionID),
+    enqueue: (line) => narrator.enqueue(line),
+    requestStop,
+    log,
+  })
 
   try {
     registration = await ctx.rpc.register(VoiceRpc, {
@@ -379,107 +375,13 @@ async function start(ctx: Ctx): Promise<() => Promise<void>> {
     "form.cancelled",
   ] as const
 
-  // When each announced form opened, so its reply or cancellation can log how long it stayed open.
-  // A form answered within a second or two was filled in by software, not the user.
-  const formOpened = new Map<string, number>()
-  const FORM_TRACK_LIMIT = 200
-  const formClosed = (kind: string, id: string, sessionID: string, received: number) => {
-    const opened = formOpened.get(id)
-    formOpened.delete(id)
-    log(`form ${id} ${kind} in session ${sessionID}${opened === undefined ? "" : ` after ${received - opened} ms`}`)
-  }
-
-  type VoiceEvent = Awaited<ReturnType<typeof ctx.event.subscribe<(typeof subscribedTypes)[number]>>> extends AsyncIterable<infer E>
-    ? E
-    : never
-
-  /** The session an event belongs to, for the activity record. */
-  const sessionOf = (event: VoiceEvent): string | undefined => {
-    switch (event.type) {
-      case "session.inbox.enqueued":
-        return event.data.item.type === "user" ? event.data.sessionID : undefined
-      case "session.execution.succeeded":
-      case "session.execution.failed":
-      case "permission.asked":
-        return event.data.sessionID
-      case "form.created":
-        return event.data.form.sessionID
-      default:
-        return undefined
-    }
-  }
-
-  const handle = async (event: VoiceEvent) => {
-    const received = Date.now()
-    if (typeof event.created === "number" && event.created > 1e12 && received - event.created > MAX_EVENT_AGE_MS) return
-    // Every instance records activity, before the claim, so each one knows how many threads are in play.
-    const active = sessionOf(event)
-    if (active && (await isTopLevel(active))) activity.note(active, received)
-    // Exactly one instance, in any process, handles each event.
-    if (!(await coord.claim(`${event.type}-${event.id}`))) return
-    switch (event.type) {
-      case "session.inbox.enqueued": {
-        // Only a prompt the user sent stops playback. Executions also start for synthetic
-        // items such as background subagent results, and those must not silence the reply.
-        if (event.data.item.type !== "user") return
-        if (await isTopLevel(event.data.sessionID)) await requestStop(received)
-        return
-      }
-      case "session.execution.succeeded": {
-        const s = await current()
-        if (!s.enabled || !s.speakReplies || !(await isTopLevel(event.data.sessionID))) return
-        await speakReply(event.data.sessionID, received, s)
-        return
-      }
-      case "session.execution.failed": {
-        const s = await current()
-        if (!s.enabled || !s.speakFailures || !(await isTopLevel(event.data.sessionID))) return
-        const text = await labelled(event.data.sessionID, failureLine(event.data.error, s.personality), received)
-        narrator.enqueue({ key: event.data.sessionID, text, since: received })
-        return
-      }
-      case "permission.asked": {
-        const s = await current()
-        if (!s.enabled || !s.speakPermissions || !(await isTopLevel(event.data.sessionID))) return
-        const text = await labelled(event.data.sessionID, permissionLine(event.data.action, s.personality), received)
-        narrator.enqueue({ key: event.data.sessionID, text, since: received })
-        return
-      }
-      case "form.created": {
-        const form = event.data.form
-        const sessionID = form.sessionID
-        const s = await current()
-        const top = await isTopLevel(sessionID)
-        const spoken = s.enabled && s.speakQuestions && top
-        // Shape only (field keys and types, metadata keys), never the question or answer text.
-        const fields = form.fields.map((f) => `${f.key}:${f.type}`).join(",")
-        const meta = Object.keys(form.metadata ?? {}).join(",") || "none"
-        log(
-          `form ${form.id} created in ${top ? "top-level" : "child"} session ${sessionID}: ` +
-            `title ${form.title.length} chars, fields [${fields}], metadata [${meta}], ${spoken ? "spoken" : "not spoken"}`,
-        )
-        if (formOpened.size >= FORM_TRACK_LIMIT) formOpened.clear()
-        formOpened.set(form.id, received)
-        if (!spoken) return
-        narrator.enqueue({ key: sessionID, text: await labelled(sessionID, formLine(form.title, s.personality), received), since: received })
-        return
-      }
-      case "form.replied":
-        formClosed("answered", event.data.id, event.data.sessionID, received)
-        return
-      case "form.cancelled":
-        formClosed("cancelled", event.data.id, event.data.sessionID, received)
-        return
-    }
-  }
-
   const controller = new AbortController()
   let resubscribeTimer: ReturnType<typeof setTimeout> | undefined
 
   const listen = async (): Promise<void> => {
     try {
       for await (const event of ctx.event.subscribe({ types: [...subscribedTypes], signal: controller.signal })) {
-        void handle(event).catch((error: unknown) =>
+        void router.handle(event).catch((error: unknown) =>
           log(`event ${event.type} failed: ${error instanceof Error ? error.message : String(error)}`),
         )
       }
