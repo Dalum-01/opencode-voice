@@ -92,6 +92,9 @@ Roast is opt-in. Whatever the personality, the outcome and anything you must do 
 failure, there are no slurs or digs at protected traits or sensitive personal matters, and it never calls you "mate",
 "pal" or the like.
 
+`flirty` (off by default) adds cheeky, suggestive banter to `playful` and `roast`: innuendo and a wink, never explicit
+or crude, with the same limits as above. It does nothing with `plain`.
+
 To turn roast on:
 
 ```jsonc
@@ -104,6 +107,7 @@ To turn roast on:
 |---|---|---|
 | `personality` | `"playful"` | `"playful"`, `"plain"` or `"roast"`. |
 | `intensity` | `"medium"` | Roast only: `"mild"`, `"medium"` or `"savage"`. |
+| `flirty` | `false` | Playful and roast only: `true` adds cheeky, flirty banter. |
 | `summaryLength` | `"short"` | `"sentence"` (about 20 words), `"short"` (up to about 60) or `"longer"` (about 100). |
 | `speakReplies`, `speakPermissions`, `speakFailures`, `speakQuestions` | `true` | Which kinds of line are spoken. |
 | `model` | your default OpenCode model | Model that writes the summaries. Set a small, cheap one if your default is expensive: `"provider/model"`, `"provider/model#variant"` or `{ "providerID": "...", "id": "..." }`. |
@@ -169,7 +173,7 @@ How it behaves once it is on:
   setting or restart OpenCode. The reason is in `%TEMP%\opencode-voice\server.log`.
 - The server exits after `idleMinutes` without speaking, which frees the graphics memory. The Voice page shows how
   much it is using.
-- Summaries may carry one sound tag such as `[chuckle]` or `[sigh]`, which Turbo performs. Tags are removed before
+- Summaries may carry one sound tag such as `[laugh]` or `[sigh]`, which Turbo performs. Tags are removed before
   the Windows voice speaks.
 
 ### Other graphics cards

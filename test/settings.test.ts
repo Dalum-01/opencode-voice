@@ -73,6 +73,24 @@ test("applyPatch validates each key, keeps the rest, ignores non-runtime keys an
   assert.equal(next.version, 1)
 })
 
+test("flirty is a runtime setting: shown, patched, validated and persisted", async () => {
+  assert.ok((RUNTIME_KEYS as readonly string[]).includes("flirty"))
+  const base = parseOptions({})
+  assert.equal(settingsView(resolveSettings({}, base)).flirty, false)
+  assert.equal(resolveSettings({ flirty: true }, base).flirty, true)
+  assert.equal(resolveSettings({ flirty: "yes" }, parseOptions({ flirty: true })).flirty, true) // invalid: the plugin option
+  assert.equal(applyPatch({}, { flirty: true }, base, 1).flirty, true)
+  assert.equal(applyPatch({}, { flirty: false }, base, 1).flirty, undefined) // same as in effect: not pinned
+  assert.equal(applyPatch({}, { flirty: "on" }, base, 1).flirty, undefined)
+
+  const dir = await tempDir()
+  const path = join(dir, "opencode-voice", "settings.json")
+  const store = createSettingsStore({ path, base })
+  assert.equal((await store.update({ flirty: true })).flirty, true)
+  assert.equal((JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>).flirty, true)
+  assert.equal((await createSettingsStore({ path, base }).read()).flirty, true)
+})
+
 test("a change written by one instance is seen by another before its next line", async () => {
   const dir = await tempDir()
   const path = join(dir, "opencode-voice", "settings.json")

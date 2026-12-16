@@ -35,8 +35,10 @@ export const TURBO_TAGS = [
 /**
  * The tags spoken replies may carry: sounds a person makes. The style and emotion tags
  * (advertisement, sarcastic, crying, ...) are left out on purpose and are removed like unknown tags.
+ * [chuckle] and [clear throat] are left out too: on Turbo they come out as a separate short grunt
+ * after a pause once the sentence has ended.
  */
-export const SPOKEN_TAGS: readonly string[] = ["[chuckle]", "[laugh]", "[sigh]", "[gasp]", "[groan]", "[clear throat]"]
+export const SPOKEN_TAGS: readonly string[] = ["[laugh]", "[sigh]", "[gasp]", "[groan]"]
 
 export const SHORT_REPLY_LIMIT = 220
 // Long replies send only their start and end to the summary model (4,000 characters in all),
@@ -157,6 +159,8 @@ export interface SummaryPromptOptions {
   readonly personality?: Personality
   /** Only used by the roast personality. Defaults to medium. */
   readonly intensity?: Intensity
+  /** Adds a flirty edge to the playful and roast personalities. No effect on plain. Defaults to false. */
+  readonly flirty?: boolean
   /** Defaults to short. */
   readonly length?: SummaryLength
   /** Tags the voice can perform. Empty or missing: the summary must not contain any. */
@@ -180,6 +184,16 @@ const PET_NAME_RULE =
 
 const LIMITS_RULE =
   "- It is banter, not cruelty: no slurs, nothing about race, religion, gender, sexuality, disability or other protected traits, and nothing about genuinely sensitive personal matters."
+
+// Opt-in; the pet-name and limits rules still apply alongside it.
+const FLIRTY_RULE =
+  "- Add a flirty, saucy edge: playful innuendo, a wink in the wording, teasing that's a little suggestive. The user turned this on in the settings and wants it. Keep it cheeky, never explicit or crude: no sexual descriptions, nothing graphic."
+
+/** The example sentence for the tag rule, using a tag from the list so it never suggests one the voice can't use. */
+function tagExample(tags: readonly string[]): string {
+  const tag = tags.includes("[laugh]") ? "[laugh]" : tags[0]
+  return `Fixed it on the third try ${tag}.`
+}
 
 const ROAST_VOICES: Record<Intensity, readonly string[]> = {
   mild: [
@@ -225,7 +239,7 @@ export function buildSummaryPrompt(reply: string, options: SummaryPromptOptions 
   const tagRule =
     tags.length > 0
       ? `- You may add at most one of these sound tags, and only where a person really would make that sound: ${tags.join(", ")}. ` +
-        "Write it inline exactly as shown, for example: Fixed it on the third try [chuckle]. Most summaries need none. No other bracketed text."
+        `Write it inline exactly as shown, for example: ${tagExample(tags)} Most summaries need none. No other bracketed text.`
       : "- No bracketed tags or stage directions."
   const [voice, ...extra] =
     options.personality === "roast"
@@ -243,6 +257,7 @@ export function buildSummaryPrompt(reply: string, options: SummaryPromptOptions 
     "- If something failed or is still broken, say so plainly. A joke must never hide or downplay a failure.",
     `- Vary the gag; do not lean on the same joke every time. Skip the ${joke} if nothing fits.`,
     ...extra,
+    ...(options.flirty === true ? [FLIRTY_RULE] : []),
     LIMITS_RULE,
     lengthRule,
     ...format,

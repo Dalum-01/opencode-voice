@@ -36,6 +36,7 @@ export async function listTurboVoices(serverDir: string): Promise<string[]> {
 export const RUNTIME_KEYS = [
   "personality",
   "intensity",
+  "flirty",
   "summaryLength",
   "speakReplies",
   "speakPermissions",

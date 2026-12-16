@@ -252,6 +252,19 @@ export default Plugin.define({
                       />
                     </Row>
                     <Row
+                      id="voice-flirty"
+                      title="Flirty"
+                      description="Only for Roast and Playful. Adds cheeky, suggestive banter; never explicit or crude, and the same limits still apply."
+                    >
+                      <ui.Switch
+                        label="Flirty"
+                        hideLabel
+                        checked={s().flirty}
+                        disabled={s().personality === "plain"}
+                        onChange={(checked) => void save({ flirty: checked })}
+                      />
+                    </Row>
+                    <Row
                       id="voice-length"
                       title="Summary length"
                       description="One sentence is about 20 words, Short up to about 60, Longer about 100. Short plain replies are read as they are."
@@ -353,6 +366,7 @@ export default Plugin.define({
           { id: "voice-test", title: "Test the voice", keywords: "roast me sample" },
           { id: "voice-personality", title: "Voice personality", keywords: "roast playful plain jokes" },
           { id: "voice-intensity", title: "Roast intensity", keywords: "mild medium savage" },
+          { id: "voice-flirty", title: "Flirty banter", keywords: "flirt cheeky saucy innuendo" },
           { id: "voice-length", title: "Summary length", keywords: "sentence short longer words" },
           { id: "voice-speakReplies", title: "Speak replies", keywords: "voice" },
           { id: "voice-speakPermissions", title: "Speak permission prompts", keywords: "voice" },

@@ -139,6 +139,18 @@ test("personality, intensity, length and the speak switches are validated", () =
   assert.equal(junk.speakQuestions, true)
 })
 
+test("flirty is off by default, takes booleans only and falls back to the base otherwise", () => {
+  assert.equal(parseOptions({}).flirty, false)
+  assert.equal(DEFAULT_OPTIONS.flirty, false)
+  assert.equal(parseOptions({ flirty: true }).flirty, true)
+  assert.equal(parseOptions({ flirty: false }).flirty, false)
+  for (const junk of ["yes", "true", 1, 0, null, {}]) assert.equal(parseOptions({ flirty: junk }).flirty, false, String(junk))
+  const base = parseOptions({ flirty: true })
+  assert.equal(parseOptions({ flirty: "no" }, base).flirty, true)
+  assert.equal(parseOptions({}, base).flirty, true)
+  assert.equal(parseOptions({ flirty: false }, base).flirty, false)
+})
+
 test("parseOptions falls back to the base for anything missing or invalid", () => {
   const base = parseOptions({ personality: "plain", volume: 70, turboVoice: "narrator", speakFailures: false })
   const o = parseOptions({ volume: "loud", turboVoice: "../x", intensity: "mild" }, base)

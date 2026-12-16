@@ -9,6 +9,8 @@ export interface ComposeOptions {
   readonly summarize: (prompt: string, signal: AbortSignal) => Promise<string>
   readonly personality?: Personality
   readonly intensity?: Intensity
+  /** Flirty banter for playful and roast; no effect on plain. */
+  readonly flirty?: boolean
   readonly length?: SummaryLength
   /** Tags the voice can perform; the summary may use one, every other tag is removed. Empty for the Windows voice. */
   readonly tags?: readonly string[]
@@ -33,6 +35,7 @@ export async function spokenReply(reply: string, options: ComposeOptions): Promi
   const prompt = buildSummaryPrompt(reply, {
     personality: options.personality ?? "plain",
     intensity: options.intensity,
+    flirty: options.flirty,
     length: options.length,
     tags,
   })

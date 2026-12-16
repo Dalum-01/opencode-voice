@@ -39,6 +39,8 @@ export interface VoiceOptions {
   readonly turboVoice: string
   /** Only used by the roast personality. */
   readonly intensity: Intensity
+  /** Adds cheeky, flirty banter to the playful and roast personalities. Off by default. */
+  readonly flirty: boolean
   readonly summaryLength: SummaryLength
   readonly speakReplies: boolean
   readonly speakPermissions: boolean
@@ -110,6 +112,7 @@ export const DEFAULT_OPTIONS: VoiceOptions = {
   // The voice that ships with Chatterbox Turbo; a WAV in server/voices can replace it.
   turboVoice: BUILT_IN_VOICE,
   intensity: "medium",
+  flirty: false,
   summaryLength: "short",
   speakReplies: true,
   speakPermissions: true,
@@ -176,6 +179,7 @@ export function parseOptions(raw: Readonly<Record<string, unknown>> | undefined,
     volume: Math.round(finiteNumber(o.volume, base.volume, 1, 100)),
     turboVoice: parseTurboVoice(o.turboVoice) ?? base.turboVoice,
     intensity: oneOf(o.intensity, INTENSITIES, base.intensity),
+    flirty: bool(o.flirty, base.flirty),
     summaryLength: oneOf(o.summaryLength, SUMMARY_LENGTHS, base.summaryLength),
     speakReplies: bool(o.speakReplies, base.speakReplies),
     speakPermissions: bool(o.speakPermissions, base.speakPermissions),

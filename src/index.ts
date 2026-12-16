@@ -292,6 +292,7 @@ async function start(ctx: Ctx): Promise<() => Promise<void>> {
       summarize,
       personality: s.personality,
       intensity: s.intensity,
+      flirty: s.flirty,
       length: s.summaryLength,
       // Tags only survive when the voice can perform them.
       tags: s.engine === "chatterbox" ? SPOKEN_TAGS : [],

@@ -10,6 +10,7 @@ export interface VoiceSettingsWire {
   readonly enabled: boolean
   readonly personality: Personality
   readonly intensity: Intensity
+  readonly flirty: boolean
   readonly summaryLength: SummaryLength
   readonly speakReplies: boolean
   readonly speakPermissions: boolean
@@ -47,6 +48,7 @@ const settingsProperties = {
   enabled: { type: "boolean" },
   personality: { type: "string", enum: [...PERSONALITIES] },
   intensity: { type: "string", enum: [...INTENSITIES] },
+  flirty: { type: "boolean" },
   summaryLength: { type: "string", enum: [...SUMMARY_LENGTHS] },
   speakReplies: { type: "boolean" },
   speakPermissions: { type: "boolean" },
