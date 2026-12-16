@@ -88,6 +88,7 @@ function world(sessions: Record<string, FakeSession>, options: { topicModelFails
     lines,
     stops,
     topicCalls: () => topicCalls,
+    now: () => time,
     advance: (ms: number) => void (time += ms),
     /** Marks a key as already claimed by another plugin instance. */
     claimedElsewhere: (key: string) => void claims.add(key),
@@ -196,6 +197,64 @@ test("a subagent does not count as a second session and is never spoken", async 
   await w.finish("helper")
   await w.fail("helper")
   await w.askPermission("helper")
+  await w.finish("parser")
+  assert.deepEqual(w.lines, ["All 42 tests pass."])
+})
+
+// Edge cases
+
+test("when the topic model fails, the session title names the thread", async () => {
+  const w = world({ parser: PARSER, invoices: INVOICES }, { topicModelFails: true })
+  await w.prompt("parser")
+  await w.prompt("invoices")
+  await w.finish("parser")
+  assert.deepEqual(w.lines, ["Fix the date parser thread: All 42 tests pass."])
+})
+
+test("with no usable title and no first prompt, the line is still spoken, without a name", async () => {
+  const w = world({ blank: { title: "New session", reply: "Done." }, invoices: INVOICES })
+  await w.prompt("invoices")
+  await w.finish("blank")
+  assert.deepEqual(w.lines, ["Done."])
+  assert.equal(w.topicCalls(), 0)
+})
+
+test("an event another instance claimed is not acted on here, but its session still counts as active", async () => {
+  const w = world({ parser: PARSER, invoices: INVOICES })
+  await w.prompt("parser")
+  assert.equal(w.stops.length, 1)
+  w.claimedElsewhere(`session.inbox.enqueued-${w.nextEventID()}`)
+  await w.prompt("invoices")
+  assert.equal(w.stops.length, 1)
+  w.claimedElsewhere(`session.execution.succeeded-${w.nextEventID()}`)
+  await w.finish("invoices")
+  assert.deepEqual(w.lines, [])
+  await w.finish("parser")
+  assert.deepEqual(w.lines, ["Date parser fix thread: All 42 tests pass."])
+})
+
+test("an event more than 2 minutes old is ignored and does not count as activity", async () => {
+  const w = world({ parser: PARSER, invoices: INVOICES })
+  const old = w.now() - 3 * MINUTE
+  await w.send({ created: old, type: "session.inbox.enqueued", data: { sessionID: "invoices", item: { type: "user" } } })
+  await w.send({ created: old, type: "session.execution.succeeded", data: { sessionID: "invoices" } })
+  assert.deepEqual(w.lines, [])
+  assert.deepEqual(w.stops, [])
+  await w.finish("parser")
+  assert.deepEqual(w.lines, ["All 42 tests pass."])
+})
+
+test("the same finished reply reported twice is spoken once", async () => {
+  const w = world({ parser: PARSER })
+  await w.finish("parser")
+  await w.send({ type: "session.execution.succeeded", data: { sessionID: "parser" } })
+  assert.deepEqual(w.lines, ["All 42 tests pass."])
+})
+
+test("a background item added to a session neither stops speech nor counts as activity", async () => {
+  const w = world({ parser: PARSER, invoices: INVOICES })
+  await w.send({ type: "session.inbox.enqueued", data: { sessionID: "invoices", item: { type: "synthetic" } } })
+  assert.deepEqual(w.stops, [])
   await w.finish("parser")
   assert.deepEqual(w.lines, ["All 42 tests pass."])
 })
