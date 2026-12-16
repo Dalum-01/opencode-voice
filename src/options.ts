@@ -3,7 +3,7 @@
 import { dirname, isAbsolute, relative, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
-import { BUILT_IN_VOICE, ENGINES, INTENSITIES, PERSONALITIES, SUMMARY_LENGTHS } from "./choices.ts"
+import { BUILT_IN_VOICE, ENGINES, INTENSITIES, PERSONA_MAX, PERSONALITIES, SUMMARY_LENGTHS } from "./choices.ts"
 import type { Engine, Intensity, Personality, SummaryLength } from "./choices.ts"
 import { parseFolderList } from "./folders.ts"
 
@@ -52,6 +52,22 @@ export interface VoiceOptions {
    * Empty: every top-level session. Failures, permission prompts and questions ignore it.
    */
   readonly replyFolders: readonly string[]
+  /**
+   * A free-text character the playful and roast summaries are written as. Empty (the default):
+   * no character, every prompt unchanged. Plain ignores it.
+   */
+  readonly persona: string
+}
+
+/**
+ * The persona text on one line: "<" and ">" removed (so it can never open or close the reply
+ * block), whitespace and newlines collapsed to single spaces, trimmed. Undefined when it is not
+ * a string or is longer than PERSONA_MAX afterwards. An empty result is valid: no persona.
+ */
+export function parsePersona(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined
+  const text = value.replace(/[<>]/g, "").replace(/\s+/g, " ").trim()
+  return text.length <= PERSONA_MAX ? text : undefined
 }
 
 // Letters, digits, spaces, "_" and "-" only: no dots or separators, so a name can never leave the voices folder.
@@ -125,6 +141,7 @@ export const DEFAULT_OPTIONS: VoiceOptions = {
   speakFailures: true,
   speakQuestions: true,
   replyFolders: [],
+  persona: "",
 }
 
 function nonEmptyString(value: unknown, fallback: string): string {
@@ -193,6 +210,7 @@ export function parseOptions(raw: Readonly<Record<string, unknown>> | undefined,
     speakFailures: bool(o.speakFailures, base.speakFailures),
     speakQuestions: bool(o.speakQuestions, base.speakQuestions),
     replyFolders: parseFolderList(o.replyFolders) ?? base.replyFolders,
+    persona: parsePersona(o.persona) ?? base.persona,
   }
 }
 

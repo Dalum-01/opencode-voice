@@ -161,6 +161,8 @@ export interface SummaryPromptOptions {
   readonly intensity?: Intensity
   /** Adds a flirty edge to the playful and roast personalities. No effect on plain. Defaults to false. */
   readonly flirty?: boolean
+  /** A character the playful and roast summaries are written as. Empty or missing: none. No effect on plain. */
+  readonly persona?: string
   /** Defaults to short. */
   readonly length?: SummaryLength
   /** Tags the voice can perform. Empty or missing: the summary must not contain any. */
@@ -248,9 +250,13 @@ export function buildSummaryPrompt(reply: string, options: SummaryPromptOptions 
           "Voice: a warm, upbeat sidekick with a light, playful wit. Joke about the work itself (the bug, the code, the tools, how the run went), never about the user: no teasing, mocking or digs at the user, their choices, their habits or their requests.",
         ]
   const joke = options.personality === "roast" ? "jab" : "joke"
+  // On one line and without angle brackets, so it can never open or close the reply block.
+  const persona = (options.persona ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim()
   return [
     intro,
     voice,
+    // Before the rules, so every rule below still takes precedence over the character.
+    ...(persona ? [`Character: ${persona} Write the summary in this character's voice and attitude.`] : []),
     "Rules:",
     `- Lead with the outcome: what was done, found or decided. The ${joke} comes after, or rides along with it.`,
     "- If the reply asks the user to decide, confirm or do something, make that unmistakable.",

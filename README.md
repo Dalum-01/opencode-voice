@@ -100,6 +100,10 @@ failure, there are no slurs or digs at protected traits or sensitive personal ma
 `flirty` (off by default) adds cheeky, suggestive banter to `playful` and `roast`: innuendo and a wink, never explicit
 or crude, with the same limits as above. It does nothing with `plain`.
 
+`persona` (empty by default) describes a character for `playful` and `roast` summaries to be written as, for example
+`"a cheerful ship's engineer"`. The rules above still come first. It does nothing with `plain`; the Voice page does not
+edit it.
+
 To turn roast on:
 
 ```jsonc
@@ -113,6 +117,7 @@ To turn roast on:
 | `personality` | `"playful"` | `"playful"`, `"plain"` or `"roast"`. |
 | `intensity` | `"medium"` | Roast only: `"mild"`, `"medium"` or `"savage"`. |
 | `flirty` | `false` | Playful and roast only: `true` adds cheeky, flirty banter. |
+| `persona` | `""` | Playful and roast only: a character the summaries are written as, up to 400 characters. Line breaks become spaces and `<` and `>` are removed. Empty for none. |
 | `summaryLength` | `"short"` | `"sentence"` (about 20 words), `"short"` (up to about 60) or `"longer"` (about 100). |
 | `speakReplies`, `speakPermissions`, `speakFailures`, `speakQuestions` | `true` | Which kinds of line are spoken. |
 | `replyFolders` | `[]` | Speak finished replies only from sessions whose working folder is one of these, for example `["C:\\code\\my-app"]`. Empty speaks every session. See below. |

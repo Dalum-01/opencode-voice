@@ -61,6 +61,22 @@ test("flirty reaches the prompt only when on", async () => {
   assert.doesNotMatch(prompts[1] ?? "", /flirty/)
 })
 
+test("persona reaches the prompt only when set", async () => {
+  const prompts: string[] = []
+  for (const persona of ["a cheerful ship's engineer", ""]) {
+    await spokenReply(long, {
+      personality: "roast",
+      persona,
+      summarize: async (p) => {
+        prompts.push(p)
+        return "Done."
+      },
+    })
+  }
+  assert.match(prompts[0] ?? "", /^Character: a cheerful ship's engineer /m)
+  assert.doesNotMatch(prompts[1] ?? "", /Character:/)
+})
+
 test("intensity and length reach the prompt, and the spoken text is capped by length", async () => {
   let prompt = ""
   const words = "Word ".repeat(80).trim()

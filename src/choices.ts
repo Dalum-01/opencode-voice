@@ -24,3 +24,6 @@ export const BUILT_IN_VOICE = "built-in"
 
 /** The most folders `replyFolders` keeps; any beyond this are dropped. */
 export const REPLY_FOLDERS_MAX = 50
+
+/** The longest `persona` text accepted, in characters; anything longer is rejected. */
+export const PERSONA_MAX = 400

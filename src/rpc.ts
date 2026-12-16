@@ -2,7 +2,7 @@
 // The GUI imports this file, so it may only import @opencode/plugin/rpc and ./choices.ts.
 
 import { Rpc } from "@opencode/plugin/rpc"
-import { ENGINES, INTENSITIES, PERSONALITIES, REPLY_FOLDERS_MAX, SUMMARY_LENGTHS } from "./choices.ts"
+import { ENGINES, INTENSITIES, PERSONA_MAX, PERSONALITIES, REPLY_FOLDERS_MAX, SUMMARY_LENGTHS } from "./choices.ts"
 import type { Engine, Intensity, Personality, SummaryLength } from "./choices.ts"
 
 /** The settings the page shows and edits (see SettingsView in settings.ts). */
@@ -17,6 +17,7 @@ export interface VoiceSettingsWire {
   readonly speakFailures: boolean
   readonly speakQuestions: boolean
   readonly replyFolders: readonly string[]
+  readonly persona: string
   readonly engine: Engine
   readonly turboVoice: string
   readonly volume: number
@@ -56,6 +57,8 @@ const settingsProperties = {
   speakFailures: { type: "boolean" },
   speakQuestions: { type: "boolean" },
   replyFolders: { type: "array", items: { type: "string", minLength: 1 }, maxItems: REPLY_FOLDERS_MAX },
+  // Cleaned and checked again on the server (see parsePersona in options.ts).
+  persona: { type: "string", maxLength: PERSONA_MAX },
   engine: { type: "string", enum: [...ENGINES] },
   // The name is validated again on the server (plain file name inside server/voices).
   turboVoice: { type: "string", minLength: 1, maxLength: 68 },

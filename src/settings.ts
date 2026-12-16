@@ -43,6 +43,7 @@ export const RUNTIME_KEYS = [
   "speakFailures",
   "speakQuestions",
   "replyFolders",
+  "persona",
   "engine",
   "turboVoice",
   "volume",

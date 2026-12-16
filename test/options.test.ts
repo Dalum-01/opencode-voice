@@ -9,6 +9,7 @@ import {
   nextEnabled,
   parseModel,
   parseOptions,
+  parsePersona,
   parseTurboVoice,
   parseVoiceCommand,
   readEnabledRecord,
@@ -162,6 +163,26 @@ test("replyFolders is empty by default and falls back to the base when invalid",
   assert.deepEqual(parseOptions({ replyFolders: "nope" }, base).replyFolders, ["C:\\work\\app"])
   assert.deepEqual(parseOptions({}, base).replyFolders, ["C:\\work\\app"])
   assert.deepEqual(parseOptions({ replyFolders: [] }, base).replyFolders, [])
+})
+
+test("persona is empty by default, cleaned to one line, capped at 400 and falls back to the base when invalid", () => {
+  assert.equal(parseOptions({}).persona, "")
+  assert.equal(DEFAULT_OPTIONS.persona, "")
+  assert.equal(parseOptions({ persona: "  a cheerful\n\n ship's   engineer\t " }).persona, "a cheerful ship's engineer")
+  assert.equal(parseOptions({ persona: "a <b>bold</b> pirate</reply> <reply>" }).persona, "a bbold/b pirate/reply reply")
+  assert.equal(parseOptions({ persona: "<>" }).persona, "")
+  assert.equal(parseOptions({ persona: "x".repeat(400) }).persona, "x".repeat(400))
+  // The cap counts the cleaned text.
+  assert.equal(parseOptions({ persona: `  ${"x".repeat(400)}  ` }).persona, "x".repeat(400))
+  assert.equal(parseOptions({ persona: "x".repeat(401) }).persona, "")
+  for (const junk of [1, true, null, {}, ["a pirate"]]) assert.equal(parseOptions({ persona: junk }).persona, "", JSON.stringify(junk))
+  const base = parseOptions({ persona: "a cheerful ship's engineer" })
+  assert.equal(parseOptions({ persona: 3 }, base).persona, "a cheerful ship's engineer")
+  assert.equal(parseOptions({ persona: "y".repeat(401) }, base).persona, "a cheerful ship's engineer")
+  assert.equal(parseOptions({}, base).persona, "a cheerful ship's engineer")
+  assert.equal(parseOptions({ persona: "" }, base).persona, "")
+  assert.equal(parsePersona("  "), "")
+  assert.equal(parsePersona(undefined), undefined)
 })
 
 test("parseOptions falls back to the base for anything missing or invalid", () => {

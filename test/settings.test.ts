@@ -111,6 +111,25 @@ test("replyFolders is a runtime setting: shown, patched, validated and persisted
   assert.deepEqual((await createSettingsStore({ path, base }).read()).replyFolders, ["C:\\work\\app"])
 })
 
+test("persona is a runtime setting: shown, patched, validated and persisted", async () => {
+  assert.ok((RUNTIME_KEYS as readonly string[]).includes("persona"))
+  const base = parseOptions({})
+  const engineer = "a cheerful ship's engineer"
+  assert.equal(settingsView(resolveSettings({}, base)).persona, "")
+  assert.equal(resolveSettings({ persona: engineer }, base).persona, engineer)
+  assert.equal(resolveSettings({ persona: 5 }, parseOptions({ persona: engineer })).persona, engineer) // invalid: the plugin option
+  assert.equal(applyPatch({}, { persona: ` ${engineer}\n` }, base, 1).persona, engineer)
+  assert.equal(applyPatch({}, { persona: "" }, base, 1).persona, undefined) // same as in effect: not pinned
+  assert.equal(applyPatch({}, { persona: "x".repeat(401) }, base, 1).persona, undefined)
+
+  const dir = await tempDir()
+  const path = join(dir, "opencode-voice", "settings.json")
+  const store = createSettingsStore({ path, base })
+  assert.equal((await store.update({ persona: engineer })).persona, engineer)
+  assert.equal((JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>).persona, engineer)
+  assert.equal((await createSettingsStore({ path, base }).read()).persona, engineer)
+})
+
 test("a change written by one instance is seen by another before its next line", async () => {
   const dir = await tempDir()
   const path = join(dir, "opencode-voice", "settings.json")
