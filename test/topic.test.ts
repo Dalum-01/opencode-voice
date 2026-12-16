@@ -69,26 +69,54 @@ test("createTopics generates once per session and caches the result", async () =
   assert.equal(calls, 1)
 })
 
-test("createTopics falls back to the title when generation fails or times out", async () => {
+test("createTopics says a short real title as it is, without generating", async () => {
+  let calls = 0
+  const logged: string[] = []
+  const topics = createTopics({
+    title: async () => "Guide",
+    messages: async () => [{ type: "user", text: "Hello there" }],
+    generate: async () => {
+      calls++
+      return "Greetings chat"
+    },
+    log: (m) => logged.push(m),
+  })
+  assert.equal(await topics.get("s"), "Guide")
+  assert.equal(calls, 0)
+  assert.match(logged[0] ?? "", /"Guide" \(title\)/)
+})
+
+test("createTopics generates from a title too long to say, and gives up quietly on failure", async () => {
+  const long = "Work through every open issue in the tracker before Friday"
+  const generated = createTopics({
+    title: async () => long,
+    messages: async () => [],
+    generate: async (prompt) => {
+      assert.match(prompt, /Conversation title: Work through/)
+      return "Issue triage"
+    },
+  })
+  assert.equal(await generated.get("s"), "Issue triage")
+
   const logged: string[] = []
   const failing = createTopics({
-    title: async () => "Parser fix",
+    title: async () => long,
     messages: async () => [],
     generate: async () => {
       throw new Error("quota")
     },
     log: (m) => logged.push(m),
   })
-  assert.equal(await failing.get("s"), "Parser fix")
+  assert.equal(await failing.get("s"), undefined)
   assert.match(logged[0] ?? "", /quota/)
 
   const slow = createTopics({
-    title: async () => "Parser fix",
+    title: async () => long,
     messages: async () => [],
     generate: (_prompt, signal) => new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("aborted")))),
     timeoutMs: 20,
   })
-  assert.equal(await slow.get("s"), "Parser fix")
+  assert.equal(await slow.get("s"), undefined)
 })
 
 test("createTopics returns nothing without a title or prompt, and retries later", async () => {

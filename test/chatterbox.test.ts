@@ -122,11 +122,11 @@ async function harness(
 
 test("posts the text to 127.0.0.1, plays the WAV through a hidden player, then deletes it", async () => {
   const h = await harness(async () => wavResponse())
-  await h.speak("All green [chuckle].").done
+  await h.speak("All green [laugh].").done
   assert.equal(h.requests.length, 1)
   assert.equal(h.requests[0]!.url, "http://127.0.0.1:47811/speak")
   assert.equal(h.requests[0]!.init?.method, "POST")
-  assert.deepEqual(JSON.parse(h.requests[0]!.init?.body ?? ""), { text: "All green [chuckle]." })
+  assert.deepEqual(JSON.parse(h.requests[0]!.init?.body ?? ""), { text: "All green [laugh]." })
   assert.ok(h.requests[0]!.init?.signal)
   assert.deepEqual(h.requests[0]!.init?.headers, { "content-type": "application/json" })
   const play = h.children[0]!
@@ -345,7 +345,7 @@ test("engine speaker: Windows gets tag-free text; chatterbox gets the Windows vo
     windowsTexts.push(text)
     return { done: Promise.resolve(), stop: () => {} }
   }
-  await createEngineSpeaker({ engine: "windows", windows })("Done [chuckle], finally.").done
+  await createEngineSpeaker({ engine: "windows", windows })("Done [laugh], finally.").done
   assert.deepEqual(windowsTexts, ["Done, finally."])
 
   let chatterboxText = ""

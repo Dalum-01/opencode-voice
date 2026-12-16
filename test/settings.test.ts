@@ -73,6 +73,63 @@ test("applyPatch validates each key, keeps the rest, ignores non-runtime keys an
   assert.equal(next.version, 1)
 })
 
+test("flirty is a runtime setting: shown, patched, validated and persisted", async () => {
+  assert.ok((RUNTIME_KEYS as readonly string[]).includes("flirty"))
+  const base = parseOptions({})
+  assert.equal(settingsView(resolveSettings({}, base)).flirty, false)
+  assert.equal(resolveSettings({ flirty: true }, base).flirty, true)
+  assert.equal(resolveSettings({ flirty: "yes" }, parseOptions({ flirty: true })).flirty, true) // invalid: the plugin option
+  assert.equal(applyPatch({}, { flirty: true }, base, 1).flirty, true)
+  assert.equal(applyPatch({}, { flirty: false }, base, 1).flirty, undefined) // same as in effect: not pinned
+  assert.equal(applyPatch({}, { flirty: "on" }, base, 1).flirty, undefined)
+
+  const dir = await tempDir()
+  const path = join(dir, "opencode-voice", "settings.json")
+  const store = createSettingsStore({ path, base })
+  assert.equal((await store.update({ flirty: true })).flirty, true)
+  assert.equal((JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>).flirty, true)
+  assert.equal((await createSettingsStore({ path, base }).read()).flirty, true)
+})
+
+test("replyFolders is a runtime setting: shown, patched, validated and persisted", async () => {
+  assert.ok((RUNTIME_KEYS as readonly string[]).includes("replyFolders"))
+  const base = parseOptions({})
+  assert.deepEqual(settingsView(resolveSettings({}, base)).replyFolders, [])
+  assert.deepEqual(resolveSettings({ replyFolders: ["C:\\work\\app"] }, base).replyFolders, ["C:\\work\\app"])
+  const pinned = parseOptions({ replyFolders: ["C:\\work\\app"] })
+  assert.deepEqual(resolveSettings({ replyFolders: "x" }, pinned).replyFolders, ["C:\\work\\app"]) // invalid: the plugin option
+  assert.deepEqual(applyPatch({}, { replyFolders: ["C:\\work\\app"] }, base, 1).replyFolders, ["C:\\work\\app"])
+  assert.equal(applyPatch({}, { replyFolders: [] }, base, 1).replyFolders, undefined) // same as in effect: not pinned
+  assert.equal(applyPatch({}, { replyFolders: ["C:\\work\\app"] }, pinned, 1).replyFolders, undefined) // equal list, new array
+  assert.equal(applyPatch({}, { replyFolders: [3] }, base, 1).replyFolders, undefined)
+
+  const dir = await tempDir()
+  const path = join(dir, "opencode-voice", "settings.json")
+  const store = createSettingsStore({ path, base })
+  assert.deepEqual((await store.update({ replyFolders: ["C:\\work\\app"] })).replyFolders, ["C:\\work\\app"])
+  assert.deepEqual((JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>).replyFolders, ["C:\\work\\app"])
+  assert.deepEqual((await createSettingsStore({ path, base }).read()).replyFolders, ["C:\\work\\app"])
+})
+
+test("persona is a runtime setting: shown, patched, validated and persisted", async () => {
+  assert.ok((RUNTIME_KEYS as readonly string[]).includes("persona"))
+  const base = parseOptions({})
+  const engineer = "a cheerful ship's engineer"
+  assert.equal(settingsView(resolveSettings({}, base)).persona, "")
+  assert.equal(resolveSettings({ persona: engineer }, base).persona, engineer)
+  assert.equal(resolveSettings({ persona: 5 }, parseOptions({ persona: engineer })).persona, engineer) // invalid: the plugin option
+  assert.equal(applyPatch({}, { persona: ` ${engineer}\n` }, base, 1).persona, engineer)
+  assert.equal(applyPatch({}, { persona: "" }, base, 1).persona, undefined) // same as in effect: not pinned
+  assert.equal(applyPatch({}, { persona: "x".repeat(401) }, base, 1).persona, undefined)
+
+  const dir = await tempDir()
+  const path = join(dir, "opencode-voice", "settings.json")
+  const store = createSettingsStore({ path, base })
+  assert.equal((await store.update({ persona: engineer })).persona, engineer)
+  assert.equal((JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>).persona, engineer)
+  assert.equal((await createSettingsStore({ path, base }).read()).persona, engineer)
+})
+
 test("a change written by one instance is seen by another before its next line", async () => {
   const dir = await tempDir()
   const path = join(dir, "opencode-voice", "settings.json")

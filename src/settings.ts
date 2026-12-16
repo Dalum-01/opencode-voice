@@ -36,11 +36,14 @@ export async function listTurboVoices(serverDir: string): Promise<string[]> {
 export const RUNTIME_KEYS = [
   "personality",
   "intensity",
+  "flirty",
   "summaryLength",
   "speakReplies",
   "speakPermissions",
   "speakFailures",
   "speakQuestions",
+  "replyFolders",
+  "persona",
   "engine",
   "turboVoice",
   "volume",
@@ -77,6 +80,12 @@ function pickRuntime(value: FileRecord): Record<string, unknown> {
   return out
 }
 
+/** Equal values, comparing lists (replyFolders) item by item. */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((item, i) => item === b[i])
+  return a === b
+}
+
 /**
  * Effective settings from a parsed settings file over the plugin options (`base`). An invalid
  * value in the file falls back to the plugin option, not to the default. `legacyEnabled` is the
@@ -101,7 +110,7 @@ export function applyPatch(file: FileRecord, patch: FileRecord, base: VoiceOptio
   if (typeof file.enabledAt === "number") next.enabledAt = file.enabledAt
   for (const key of RUNTIME_KEYS) {
     if (!(key in patch)) continue
-    if (key in next || parsed[key] !== current[key]) next[key] = parsed[key]
+    if (key in next || !sameValue(parsed[key], current[key])) next[key] = parsed[key]
   }
   if (typeof patch.enabled === "boolean") {
     next.enabled = patch.enabled

@@ -32,17 +32,49 @@ test("personality and tags reach the prompt; only allowed tags survive", async (
   let prompt = ""
   const text = await spokenReply(long, {
     personality: "roast",
-    tags: ["[chuckle]"],
+    tags: ["[laugh]"],
     summarize: async (p) => {
       prompt = p
-      return "Refactored the parser [chuckle], took you long enough [laugh]."
+      return "Refactored the parser [laugh], took you long enough [sigh]."
     },
   })
   assert.match(prompt, /sarcastic sidekick/)
-  assert.match(prompt, /\[chuckle\]/)
-  assert.equal(text, "Refactored the parser [chuckle], took you long enough.")
-  const windows = await spokenReply("Short and sweet [chuckle].", { summarize: async () => "x" })
+  assert.match(prompt, /\[laugh\]/)
+  assert.equal(text, "Refactored the parser [laugh], took you long enough.")
+  const windows = await spokenReply("Short and sweet [laugh].", { summarize: async () => "x" })
   assert.equal(windows, "Short and sweet.")
+})
+
+test("flirty reaches the prompt only when on", async () => {
+  const prompts: string[] = []
+  for (const flirty of [true, false]) {
+    await spokenReply(long, {
+      personality: "playful",
+      flirty,
+      summarize: async (p) => {
+        prompts.push(p)
+        return "Done."
+      },
+    })
+  }
+  assert.match(prompts[0] ?? "", /flirty, saucy edge/)
+  assert.doesNotMatch(prompts[1] ?? "", /flirty/)
+})
+
+test("persona reaches the prompt only when set", async () => {
+  const prompts: string[] = []
+  for (const persona of ["a cheerful ship's engineer", ""]) {
+    await spokenReply(long, {
+      personality: "roast",
+      persona,
+      summarize: async (p) => {
+        prompts.push(p)
+        return "Done."
+      },
+    })
+  }
+  assert.match(prompts[0] ?? "", /^Character: a cheerful ship's engineer /m)
+  assert.doesNotMatch(prompts[1] ?? "", /Character:/)
 })
 
 test("intensity and length reach the prompt, and the spoken text is capped by length", async () => {
