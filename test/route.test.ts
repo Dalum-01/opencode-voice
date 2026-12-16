@@ -19,8 +19,10 @@ interface FakeSession {
 }
 
 /** Made-up sessions. The names and requests are invented for these tests. */
+// A thread the user named: its short title is said as it is.
 const PARSER: FakeSession = { title: "Fix the date parser", prompt: "The date parser fails on leap years", reply: "All 42 tests pass." }
-const INVOICES: FakeSession = { title: "Invoice export", prompt: "Add CSV export to invoices", reply: "The export is ready." }
+// A thread still on its placeholder title: its name comes from the topic model.
+const INVOICES: FakeSession = { title: "New session", prompt: "Add CSV export to invoices", reply: "The export is ready." }
 
 function world(sessions: Record<string, FakeSession>, options: { topicModelFails?: boolean } = {}) {
   let time = 1_800_000_000_000
@@ -52,14 +54,13 @@ function world(sessions: Record<string, FakeSession>, options: { topicModelFails
     return list
   }
 
-  // The real topic code, with a stand-in for the model that names a thread after its title.
+  // The real topic code, with a stand-in for the model that names a thread after its first request.
   const topics = createTopics({
     title: async (sessionID) => find(sessionID).title,
     messages: async (sessionID) => messages(sessionID),
     generate: async (prompt) => {
       topicCalls++
       if (options.topicModelFails) throw new Error("model unavailable")
-      if (/parser/i.test(prompt)) return "Date parser fix"
       if (/invoice/i.test(prompt)) return "Invoice export"
       return "Something else"
     },
@@ -144,18 +145,19 @@ test("two sessions: each reply starts with its own thread name", async () => {
   await w.prompt("invoices")
   await w.finish("parser")
   await w.finish("invoices")
-  assert.deepEqual(w.lines, ["Date parser fix thread: All 42 tests pass.", "Invoice export thread: The export is ready."])
+  assert.deepEqual(w.lines, ["Fix the date parser thread: All 42 tests pass.", "Invoice export thread: The export is ready."])
 })
 
-test("two sessions: the topic is asked for once per session, however many lines follow", async () => {
+test("two sessions: the topic model is asked only for the untitled thread, and only once", async () => {
   const w = world({ parser: PARSER, invoices: INVOICES })
   await w.prompt("parser")
   await w.prompt("invoices")
   await w.finish("parser")
   await w.finish("parser")
   await w.finish("invoices")
-  assert.equal(w.lines.length, 3)
-  assert.equal(w.topicCalls(), 2)
+  await w.finish("invoices")
+  assert.equal(w.lines.length, 4)
+  assert.equal(w.topicCalls(), 1)
 })
 
 test("two sessions: failure, permission and question lines start with the thread name", async () => {
@@ -166,9 +168,9 @@ test("two sessions: failure, permission and question lines start with the thread
   await w.askPermission("invoices")
   await w.ask("parser", "Which branch")
   assert.deepEqual(w.lines, [
-    "Date parser fix thread: The run failed.",
+    "Fix the date parser thread: The run failed.",
     "Invoice export thread: Permission needed to edit files.",
-    "Date parser fix thread: There's a question waiting for you: Which branch.",
+    "Fix the date parser thread: There's a question waiting for you: Which branch.",
   ])
 })
 
@@ -178,7 +180,7 @@ test("the first reply is unnamed until a second session becomes active", async (
   await w.finish("parser")
   await w.prompt("invoices")
   await w.finish("parser")
-  assert.deepEqual(w.lines, ["All 42 tests pass.", "Date parser fix thread: All 42 tests pass."])
+  assert.deepEqual(w.lines, ["All 42 tests pass.", "Fix the date parser thread: All 42 tests pass."])
 })
 
 test("a second session counts for 10 minutes after it was last active", async () => {
@@ -188,7 +190,7 @@ test("a second session counts for 10 minutes after it was last active", async ()
   await w.finish("parser")
   w.advance(2 * MINUTE)
   await w.finish("parser")
-  assert.deepEqual(w.lines, ["Date parser fix thread: All 42 tests pass.", "All 42 tests pass."])
+  assert.deepEqual(w.lines, ["Fix the date parser thread: All 42 tests pass.", "All 42 tests pass."])
 })
 
 test("a subagent does not count as a second session and is never spoken", async () => {
@@ -203,12 +205,13 @@ test("a subagent does not count as a second session and is never spoken", async 
 
 // Edge cases
 
-test("when the topic model fails, the session title names the thread", async () => {
+test("when the topic model fails, a titled thread is still named and an untitled one is spoken without a name", async () => {
   const w = world({ parser: PARSER, invoices: INVOICES }, { topicModelFails: true })
   await w.prompt("parser")
   await w.prompt("invoices")
   await w.finish("parser")
-  assert.deepEqual(w.lines, ["Fix the date parser thread: All 42 tests pass."])
+  await w.finish("invoices")
+  assert.deepEqual(w.lines, ["Fix the date parser thread: All 42 tests pass.", "The export is ready."])
 })
 
 test("with no usable title and no first prompt, the line is still spoken, without a name", async () => {
@@ -230,7 +233,7 @@ test("an event another instance claimed is not acted on here, but its session st
   await w.finish("invoices")
   assert.deepEqual(w.lines, [])
   await w.finish("parser")
-  assert.deepEqual(w.lines, ["Date parser fix thread: All 42 tests pass."])
+  assert.deepEqual(w.lines, ["Fix the date parser thread: All 42 tests pass."])
 })
 
 test("an event more than 2 minutes old is ignored and does not count as activity", async () => {

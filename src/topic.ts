@@ -1,6 +1,6 @@
 // Which thread is talking: a short spoken topic for a session, said before its line when
-// more than one session has been active recently. The topic comes from the session title
-// and the first user prompt, so it still says something when the title was never changed.
+// more than one session has been active recently. A short real title is used as it is;
+// otherwise a topic is generated from the title and the first user prompt.
 // Everything with side effects is injected.
 
 import { withTimeout } from "./compose.ts"
@@ -85,12 +85,21 @@ export function createTopics(deps: TopicDeps) {
   const cache = new Map<string, Promise<string | undefined>>()
   const make = async (sessionID: string): Promise<string | undefined> => {
     const title = usefulTitle(await deps.title(sessionID).catch(() => undefined))
+    // A short real title is what the user named the thread: say it as it is.
+    const named = cleanTopic(title)
+    if (named) {
+      deps.log?.(`thread topic for ${sessionID}: "${named}" (title)`)
+      return named
+    }
     const first = firstUserText(await deps.messages(sessionID).catch(() => []))
     if (!title && !first) return undefined
     const controller = new AbortController()
     try {
       const topic = cleanTopic(await withTimeout(deps.generate(buildTopicPrompt(title, first), controller.signal), deps.timeoutMs ?? 6_000))
-      if (topic) return topic
+      if (topic) {
+        deps.log?.(`thread topic for ${sessionID}: "${topic}" (generated)`)
+        return topic
+      }
     } catch (error) {
       controller.abort()
       deps.log?.(`thread topic failed, using the title: ${error instanceof Error ? error.message : String(error)}`)
