@@ -134,3 +134,68 @@ test("one session: several replies in a row stay unnamed", async () => {
   }
   assert.deepEqual(w.lines, ["All 42 tests pass.", "All 42 tests pass.", "All 42 tests pass."])
 })
+
+// Several sessions
+
+test("two sessions: each reply starts with its own thread name", async () => {
+  const w = world({ parser: PARSER, invoices: INVOICES })
+  await w.prompt("parser")
+  await w.prompt("invoices")
+  await w.finish("parser")
+  await w.finish("invoices")
+  assert.deepEqual(w.lines, ["Date parser fix thread: All 42 tests pass.", "Invoice export thread: The export is ready."])
+})
+
+test("two sessions: the topic is asked for once per session, however many lines follow", async () => {
+  const w = world({ parser: PARSER, invoices: INVOICES })
+  await w.prompt("parser")
+  await w.prompt("invoices")
+  await w.finish("parser")
+  await w.finish("parser")
+  await w.finish("invoices")
+  assert.equal(w.lines.length, 3)
+  assert.equal(w.topicCalls(), 2)
+})
+
+test("two sessions: failure, permission and question lines start with the thread name", async () => {
+  const w = world({ parser: PARSER, invoices: INVOICES })
+  await w.prompt("parser")
+  await w.prompt("invoices")
+  await w.fail("parser")
+  await w.askPermission("invoices")
+  await w.ask("parser", "Which branch")
+  assert.deepEqual(w.lines, [
+    "Date parser fix thread: The run failed.",
+    "Invoice export thread: Permission needed to edit files.",
+    "Date parser fix thread: There's a question waiting for you: Which branch.",
+  ])
+})
+
+test("the first reply is unnamed until a second session becomes active", async () => {
+  const w = world({ parser: PARSER, invoices: INVOICES })
+  await w.prompt("parser")
+  await w.finish("parser")
+  await w.prompt("invoices")
+  await w.finish("parser")
+  assert.deepEqual(w.lines, ["All 42 tests pass.", "Date parser fix thread: All 42 tests pass."])
+})
+
+test("a second session counts for 10 minutes after it was last active", async () => {
+  const w = world({ parser: PARSER, invoices: INVOICES })
+  await w.prompt("invoices")
+  w.advance(9 * MINUTE)
+  await w.finish("parser")
+  w.advance(2 * MINUTE)
+  await w.finish("parser")
+  assert.deepEqual(w.lines, ["Date parser fix thread: All 42 tests pass.", "All 42 tests pass."])
+})
+
+test("a subagent does not count as a second session and is never spoken", async () => {
+  const w = world({ parser: PARSER, helper: { parentID: "parser", title: "Search the code", prompt: "Find the parser", reply: "Found it." } })
+  await w.prompt("parser")
+  await w.finish("helper")
+  await w.fail("helper")
+  await w.askPermission("helper")
+  await w.finish("parser")
+  assert.deepEqual(w.lines, ["All 42 tests pass."])
+})
