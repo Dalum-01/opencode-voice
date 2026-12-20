@@ -1,5 +1,11 @@
 # opencode-voice
 
+[![Tests](https://github.com/Dalum-01/opencode-voice/actions/workflows/test.yml/badge.svg)](https://github.com/Dalum-01/opencode-voice/actions/workflows/test.yml)
+![TypeScript](https://img.shields.io/badge/TypeScript-plugin-3178C6)
+![Python](https://img.shields.io/badge/Python-voice%20server-3776AB)
+![Windows](https://img.shields.io/badge/platform-Windows-0078D6)
+![License: MIT](https://img.shields.io/badge/license-MIT-green)
+
 An OpenCode V2 plugin for Windows that reads a short spoken summary of each reply aloud. Pair it with a dictation app
 and you can work with OpenCode by voice in both directions.
 
