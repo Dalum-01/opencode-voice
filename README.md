@@ -11,6 +11,9 @@
 An OpenCode V2 plugin for Windows that reads a short spoken summary of each reply aloud. Pair it with a dictation app
 and you can work with OpenCode by voice in both directions.
 
+**Why I built it:** I wanted to hear a quick summary of what OpenCode had done instead of reading every reply, especially
+with several sessions running. It started as a fun side project and grew from there.
+
 ## Status and support
 
 - **Windows only.** Speech is played through Windows PowerShell and the built-in Windows voices. There is no macOS or
