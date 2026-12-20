@@ -6,6 +6,8 @@
 ![Windows](https://img.shields.io/badge/platform-Windows-0078D6)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
+![How opencode-voice works: a finished reply is summarised and spoken aloud, and a waiting permission prompt is announced](docs/opencode-voice-demo.gif)
+
 An OpenCode V2 plugin for Windows that reads a short spoken summary of each reply aloud. Pair it with a dictation app
 and you can work with OpenCode by voice in both directions.
 
